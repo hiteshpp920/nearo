@@ -1,0 +1,14 @@
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs and local tools
+*.log
+node_modules/
+
+# Never commit private keys or env files
+.env
+*.pem
+serviceAccount*.json
