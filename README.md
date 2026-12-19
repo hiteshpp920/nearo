@@ -4,7 +4,7 @@ A multi-shop ordering platform for local stores. **One website, many shops.** Ea
 
 Built by **Hitesh Nikum**. It started as the website for Chirag Stationery (Malwani MHADA, Mumbai) and grew into a multi-tenant platform called Nearo.
 
-**Live demo:** _add your Cloudflare Pages link here_
+**Live demo:** https://nearo-1jnq.onrender.com
 
 ## Features
 
@@ -43,7 +43,7 @@ Built by **Hitesh Nikum**. It started as the website for Chirag Stationery (Malw
 | Database | Firebase Firestore (real-time `onSnapshot` listeners) |
 | Login | Firebase Authentication (email/password) |
 | Orders | WhatsApp click-to-chat (`wa.me`) + saved to Firestore for the owner dashboard |
-| Hosting | Cloudflare Pages (static, free) |
+| Hosting | Render Static Site (free) |
 
 ## Project structure
 
@@ -67,7 +67,8 @@ firestore.rules         Firestore security rules
 ## Data model
 
 ```
-shops/{shopId}                 name, phone, address, ownerUid, active, monthlyFee, paidUntil, ...
+shops/{shopId}                 name, phone, address, ownerUid, active, ...   (public)
+billing/{shopId}               monthlyFee, paidUntil   (platform owner + that shop's owner can read; only the platform owner writes)
 shops/{shopId}/products/{id}   name, category, price, origPrice, image(s), stock, desc
 shops/{shopId}/categories/{id} emoji, name
 shops/{shopId}/orders/{id}     customerName, phone, address, items, total, status
@@ -80,11 +81,11 @@ Customer cart, profile, reviews and order history live in the customer's own bro
 ## Security design
 
 - Owners sign in through Firebase Authentication. The Shop ID becomes a login like `shopid@shops.localshops.app` (an internal address that is never shown to users and must not be changed, or existing logins break) and the PIN is the password. No passwords are stored in Firestore.
-- `firestore.rules` lets an owner change only their own shop's products, categories, orders and public details. Billing and login fields can be changed only by the platform owner (checked by UID).
+- `firestore.rules` lets an owner change only their own shop's products, categories, orders and public details. Billing lives in a separate `billing/{shopId}` document that the public cannot read, and login fields can be changed only by the platform owner (checked by UID).
 - Customers can read shops and products, and can only create well-formed orders (field whitelist, size limits, status must be `Placed`).
 - Shop requests can be created by anyone but only validated ones are accepted, and only the platform owner can read them. The form also has a hidden bot field and a 10-minute cooldown per device.
 - Every value shown in the page is HTML-escaped to stop injection.
-- The Firebase web config in `js/firebase.js` is public by design. Access is controlled by the security rules, not by hiding the config.
+- The Firebase web config in `js/firebase.js` is public by design. Access is controlled by the security rules, not by hiding the config. As an extra layer, the API key is restricted to this site's domain (and localhost) in Google Cloud Console.
 
 ## Setup
 
@@ -95,13 +96,14 @@ Customer cart, profile, reviews and order history live in the customer's own bro
 5. Log in at `#/super`, create shops, then publish `firestore.rules` in the Firebase console (only after every owner login works).
 6. Deploy (see below).
 
-## Deploy (Cloudflare Pages)
+## Deploy (Render Static Site)
 
 1. Push this folder to a GitHub repository.
-2. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git**, pick the repository.
-3. Build command: _none_. Output directory: `/` (the repository root).
+2. Render dashboard → **New → Static Site**, connect the repository, branch `main`.
+3. Build command: _none_. Publish directory: `.` (the repository root). No environment variables are needed because there is no server-side secret.
 4. Every `git push` to `main` redeploys the site automatically.
-5. Custom domain later: Pages project → **Custom domains**.
+5. In Firebase Authentication → Settings → **Authorized domains**, add the Render domain.
+6. Optional: restrict the API key by HTTP referrer in Google Cloud Console → APIs & Services → Credentials.
 
 ## Known limitations
 

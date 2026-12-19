@@ -58,6 +58,12 @@ service cloud.firestore {
       }
     }
 
+    // Billing is private: only the platform owner and that shop's own owner can read it; only the platform owner writes.
+    match /billing/{shopId} {
+      allow read: if isSuper() || isOwner(shopId);
+      allow write: if isSuper();
+    }
+
     // "Open your shop" requests: anyone may send one (validated); only the platform owner reads them.
     match /shopRequests/{id} {
       allow create: if request.resource.data.keys().hasOnly(

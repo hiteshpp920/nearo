@@ -97,6 +97,7 @@ export function mount(view) {
     // ───────────── dashboard ─────────────
     function startDashboard(shopId, user) {
         let shop = { id: shopId };
+        let billing = {};   // billing/{shopId}: readable only by this shop's owner and the platform owner
         let cats = [], products = [], orders = [];
         let editing = null;
         let seeded = false;
@@ -169,6 +170,11 @@ export function mount(view) {
             drawShop();
         }, function (e) { console.error(e); }));
 
+        unsubs.push(onSnapshot(doc(db, "billing", shopId), function (snap) {
+            billing = snap.exists() ? snap.data() : {};
+            drawShop();
+        }, function (e) { console.error(e); }));
+
         unsubs.push(onSnapshot(collection(db, "shops", shopId, "categories"), function (snap) {
             cats = [];
             snap.forEach(function (d) { cats.push(Object.assign({ id: d.id }, d.data())); });
@@ -199,7 +205,7 @@ export function mount(view) {
             $("#dTitle", view).textContent = (shop.name || shopId) + " — Admin";
             setLogo($("#dLogo", view), shop);
             document.title = "Admin — " + (shop.name || shopId);
-            const paid = shop.paidUntil || 0;
+            const paid = billing.paidUntil || 0;
             const due = paid && paid < Date.now();
             $("#dBadge", view).innerHTML = '<div class="pill ' + (due ? "pill-warn" : "pill-ok") + '">🏪 ' + esc(shop.name || shopId) +
                 (paid ? ' · Plan active until ' + esc(fmtDate(paid)) : "") + (due ? " · Payment overdue" : "") + '</div>';

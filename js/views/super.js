@@ -113,12 +113,51 @@ export function mount(view) {
                 '<div class="sa-card"><h2>🏪 All Shops</h2><div id="shopList"><p class="sa-hint">Loading…</p></div></div>' +
             '</div></div>';
 
-        const unsub = onSnapshot(collection(db, "shops"), function (snap) {
-            shops = [];
-            snap.forEach(function (d) { shops.push(Object.assign({ id: d.id }, d.data())); });
+        // Billing (monthlyFee, paidUntil) lives in billing/{shopId}, which only the platform owner
+        // and that shop's owner can read. The public shop document never holds it.
+        let rawShops = null, billing = null;
+        const migrating = new Set();
+
+        function rebuild() {
+            if (rawShops === null || billing === null) return;   // wait until both have loaded
+            shops = rawShops.map(function (s) {
+                const b = billing[s.id] || {};
+                return Object.assign({}, s, {
+                    monthlyFee: b.monthlyFee !== undefined ? b.monthlyFee : s.monthlyFee,
+                    paidUntil: b.paidUntil !== undefined ? b.paidUntil : s.paidUntil
+                });
+            });
             shops.sort(function (a, b) { return String(a.name || a.id).localeCompare(String(b.name || b.id)); });
             draw();
+            migrateOld();
+        }
+
+        // One-time move of billing fields from older public shop documents into billing/{shopId}.
+        async function migrateOld() {
+            for (const s of rawShops) {
+                if (s.monthlyFee === undefined && s.paidUntil === undefined) continue;
+                if (migrating.has(s.id)) continue;
+                migrating.add(s.id);
+                try {
+                    if (!billing[s.id]) {
+                        await setDoc(doc(db, "billing", s.id), { monthlyFee: Number(s.monthlyFee) || 0, paidUntil: s.paidUntil || 0 });
+                    }
+                    await updateDoc(doc(db, "shops", s.id), { monthlyFee: deleteField(), paidUntil: deleteField() });
+                } catch (e) { console.warn("Billing migration failed for " + s.id, e); migrating.delete(s.id); }
+            }
+        }
+
+        const unsub = onSnapshot(collection(db, "shops"), function (snap) {
+            rawShops = [];
+            snap.forEach(function (d) { rawShops.push(Object.assign({ id: d.id }, d.data())); });
+            rebuild();
         }, function (e) { console.error(e); $("#shopList", view).innerHTML = '<p class="msg-err">Could not load shops.</p>'; });
+
+        const unsubBill = onSnapshot(collection(db, "billing"), function (snap) {
+            billing = {};
+            snap.forEach(function (d) { billing[d.id] = d.data(); });
+            rebuild();
+        }, function (e) { console.error(e); $("#shopList", view).innerHTML = '<p class="msg-err">Could not load billing.</p>'; });
 
         // ----- shop requests (sent from the public #/apply form) -----
         let reqs = [];
@@ -249,9 +288,10 @@ export function mount(view) {
                     name: name, phone: phone, address: area, deliveryArea: area,
                     heroTitle: "Welcome to " + name, tagline: "Fast Delivery • Best Prices",
                     active: true, freeDeliveryAbove: 100, deliveryCharge: 10,
-                    monthlyFee: fee, paidUntil: Date.now() + 30 * DAY,   // first month free
                     ownerUid: uid, createdAt: Date.now()
                 });
+                // Private billing record (first month free).
+                await setDoc(doc(db, "billing", id), { monthlyFee: fee, paidUntil: Date.now() + 30 * DAY });
                 ["nId", "nName", "nPhone", "nPin", "nArea"].forEach(function (x) { $("#" + x, view).value = ""; });
                 if (fromReq) {
                     // The request has been handled: remove it from the list.
@@ -266,7 +306,8 @@ export function mount(view) {
             const fee = Number(s.monthlyFee) || 0;
             if (!(await confirmBox("💰", "Record payment?", s.name + ": ₹" + fee + " received. Plan extends by 30 days.", "Yes, paid"))) return;
             const base = Math.max(Date.now(), s.paidUntil || 0);
-            await updateDoc(doc(db, "shops", s.id), { paidUntil: base + 30 * DAY, active: true });
+            await setDoc(doc(db, "billing", s.id), { paidUntil: base + 30 * DAY }, { merge: true });
+            await updateDoc(doc(db, "shops", s.id), { active: true });
             await addDoc(collection(db, "shops", s.id, "payments"), { amount: fee, at: Date.now() });
             toast("Payment recorded ✅");
         }
@@ -313,9 +354,14 @@ export function mount(view) {
                 if (phone.length !== 10) { toast("WhatsApp must be 10 digits.", false); return; }
                 if (!(fee >= 0)) { toast("Enter a valid fee.", false); return; }
                 const area = o.querySelector("#eArea").value.trim();
-                const data = { name: name, phone: phone, address: area, deliveryArea: area, monthlyFee: fee };
-                if (due) data.paidUntil = new Date(due + "T23:59:59").getTime();
-                try { await updateDoc(doc(db, "shops", s.id), data); o.remove(); toast("Shop updated ✅"); }
+                const data = { name: name, phone: phone, address: area, deliveryArea: area };
+                const bill = { monthlyFee: fee };
+                if (due) bill.paidUntil = new Date(due + "T23:59:59").getTime();
+                try {
+                    await updateDoc(doc(db, "shops", s.id), data);
+                    await setDoc(doc(db, "billing", s.id), bill, { merge: true });
+                    o.remove(); toast("Shop updated ✅");
+                }
                 catch (err) { toast(err.message, false); }
             };
             document.body.appendChild(o);
@@ -346,11 +392,12 @@ export function mount(view) {
                 const snap = await getDocs(collection(db, "shops", s.id, name));
                 for (const d of snap.docs) await deleteDoc(d.ref);
             }
+            await deleteDoc(doc(db, "billing", s.id));
             await deleteDoc(doc(db, "shops", s.id));
             toast("Shop deleted. Also delete user " + shopEmail(s.id) + " in Firebase Console → Authentication.");
         }
 
-        return function () { ac.abort(); unsub(); unsubReq(); };
+        return function () { ac.abort(); unsub(); unsubBill(); unsubReq(); };
     }
 
     return function cleanup() {
