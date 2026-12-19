@@ -88,8 +88,10 @@ export async function mount(view) {
 
         '<footer class="lp-foot"><div class="lp-wrap">' +
             '<div class="lp-foot-logo"><span class="lp-mark">N</span>Nearo</div>' +
-            '<div class="lp-foot-links"><a href="#/apply">Open your shop</a><a href="#/owner">Owner login</a></div>' +
+            '<div class="lp-foot-links"><a href="#/apply">Open your shop</a><a href="#/owner">Owner login</a>' +
+                '<a href="https://wa.me/919321737571?text=Hi%20Nearo%2C%20I%20have%20a%20question." target="_blank" rel="noopener">Contact us</a></div>' +
             '<p>Made for local shops and their neighbours.</p>' +
+            '<p style="margin-top:6px;opacity:.8;">Since 15 Dec 2026</p>' +
         '</div></footer>' +
 
         '</div>';
