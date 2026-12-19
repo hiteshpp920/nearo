@@ -64,7 +64,8 @@ export async function mount(view) {
 
         '<section class="lp-sec lp-sec-mint" id="lp-shops"><div class="lp-wrap">' +
             '<h2 class="lp-h2">Shops near you</h2>' +
-            '<p class="lp-sub">Tap a shop to see its products.</p>' +
+            '<p class="lp-sub">Pick your area, then tap a shop to see its products.</p>' +
+            '<div id="areaChips" class="lp-areas"></div>' +
             '<div id="shopList" class="lp-shops"><p class="hint">Loading shops…</p></div>' +
         '</div></section>' +
 
@@ -104,6 +105,8 @@ export async function mount(view) {
             burger.setAttribute("aria-expanded", open ? "true" : "false");
             return;
         }
+        const ar = e.target.closest("[data-area]");
+        if (ar) { area = ar.dataset.area; drawChips(); draw(); return; }
         const b = e.target.closest("[data-go]");
         if (!b) return;
         $("#lpMenu", view).classList.remove("open");
@@ -113,15 +116,35 @@ export async function mount(view) {
     view.addEventListener("click", onClick);
 
     let shops = [];
+    let area = "";   // selected area (lower case); "" means all areas
     const list = $("#shopList", view);
+
+    function areaOf(s) { return String(s.deliveryArea || s.address || "").trim(); }
+
+    // One chip per distinct area (case-insensitive). Hidden when there is only one area.
+    function drawChips() {
+        const box = $("#areaChips", view);
+        const seen = new Map();
+        shops.forEach(function (s) {
+            const a = areaOf(s);
+            if (a && !seen.has(a.toLowerCase())) seen.set(a.toLowerCase(), a);
+        });
+        if (seen.size < 2) { box.innerHTML = ""; area = ""; return; }
+        if (area && !seen.has(area)) area = "";
+        box.innerHTML = '<button type="button" class="lp-area' + (area ? "" : " on") + '" data-area="">All areas</button>' +
+            Array.from(seen).map(function (kv) {
+                return '<button type="button" class="lp-area' + (area === kv[0] ? " on" : "") + '" data-area="' + esc(kv[0]) + '">📍 ' + esc(kv[1]) + '</button>';
+            }).join("");
+    }
 
     function draw() {
         const term = ($("#shopSearch", view).value || "").toLowerCase().trim();
         const shown = shops.filter(function (s) {
-            return !term || (s.name + " " + (s.deliveryArea || s.address || "")).toLowerCase().indexOf(term) !== -1;
+            if (area && areaOf(s).toLowerCase() !== area) return false;
+            return !term || (s.name + " " + areaOf(s)).toLowerCase().indexOf(term) !== -1;
         });
         if (!shown.length) {
-            list.innerHTML = '<p class="hint">' + (shops.length ? "No shop matches your search." : "No shops yet. Be the first to open one!") + '</p>';
+            list.innerHTML = '<p class="hint">' + (shops.length ? "No shop matches your search. Try another area or name." : "No shops yet. Be the first to open one!") + '</p>';
             return;
         }
         list.innerHTML = shown.map(function (s) {
@@ -140,6 +163,7 @@ export async function mount(view) {
         snap.forEach(function (d) { shops.push(Object.assign({ id: d.id }, d.data())); });
         shops.sort(function (a, b) { return String(a.name || a.id).localeCompare(String(b.name || b.id)); });
         $("#lpCount", view).textContent = shops.length;
+        drawChips();
         draw();
     } catch (e) {
         console.error(e);

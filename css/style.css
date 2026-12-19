@@ -735,3 +735,11 @@ body.sa-body { background: #0f172a; }
     .lp-shops { grid-template-columns: repeat(2, 1fr); gap: 14px; }
     .lp-owner { grid-template-columns: 1fr 1.1fr; padding: 44px; gap: 40px; align-items: center; }
 }
+
+/* Area filter chips on the landing page */
+.lp-areas { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 14px; margin: 0 -2px; scrollbar-width: none; }
+.lp-areas::-webkit-scrollbar { display: none; }
+.lp-areas:empty { display: none; }
+.lp-area { flex: 0 0 auto; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 30px; padding: 8px 14px; font: 600 13px 'DM Sans', sans-serif; cursor: pointer; }
+.lp-area:hover { border-color: var(--g); }
+.lp-area.on { background: var(--g); border-color: var(--g); color: #fff; }
